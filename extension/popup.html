@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gemini Bridge</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #16181d;
+      --card: #1f232b;
+      --border: #2f3542;
+      --text: #e8ecf2;
+      --muted: #98a2b3;
+      --accent: #4c8dff;
+      --ok: #34c759;
+      --err: #ff5c5c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px;
+      width: 320px;
+      font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #273042;
+      color: #8ab4ff;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+    label {
+      display: block;
+      margin-bottom: 4px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #121418;
+      color: var(--text);
+      margin-bottom: 8px;
+      font-size: 12px;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    button {
+      flex: 1;
+      padding: 7px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #2a303c;
+      color: var(--text);
+      cursor: pointer;
+      font-size: 12px;
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    button:hover { opacity: 0.92; }
+    .status {
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--muted);
+      word-break: break-word;
+    }
+    .status.ok { color: var(--ok); }
+    .status.err { color: var(--err); }
+  </style>
+</head>
+<body>
+  <h1>
+    <span>Gemini Bridge</span>
+    <span class="badge">只读同步</span>
+  </h1>
+
+  <div class="card">
+    <div class="row" style="margin-bottom: 8px;">
+      <span>自动监听并同步当前对话</span>
+      <input type="checkbox" id="enabled" />
+    </div>
+
+    <label for="endpoint">本地服务地址</label>
+    <input type="text" id="endpoint" placeholder="http://127.0.0.1:47831" />
+
+    <label for="token">认证令牌 (来自项目 .env 的 GEMINI_BRIDGE_TOKEN)</label>
+    <input type="password" id="token" placeholder="粘贴本地 32 位 Token" />
+
+    <div class="btn-row">
+      <button id="saveBtn">保存配置</button>
+      <button id="testBtn">检测本地服务</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <button id="syncNowBtn" class="primary" style="width: 100%; margin-bottom: 8px;">
+      立即同步当前对话
+    </button>
+    <div id="statusBox" class="status">正在读取状态...</div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "gemini-bridge": {
+      "command": "D:\\AntiGravity Project\\AibaiIIU_Pet_Env\\nodejs\\node.exe",
+      "args": [
+        "D:\\AntiGravity Project\\gemini-bridge\\server\\mcp-server.mjs"
+      ],
+      "env": {
+        "GEMINI_BRIDGE_ENV_ROOT": "D:\\AntiGravity Project\\Gemini_Bridge_Env",
+        "GEMINI_BRIDGE_DATA_DIR": "D:\\AntiGravity Project\\Gemini_Bridge_Env\\data",
+        "TEMP": "D:\\AntiGravity Project\\Gemini_Bridge_Env\\cache\\tmp",
+        "TMP": "D:\\AntiGravity Project\\Gemini_Bridge_Env\\cache\\tmp",
+        "NPM_CONFIG_CACHE": "D:\\AntiGravity Project\\Gemini_Bridge_Env\\cache\\npm",
+        "XDG_CACHE_HOME": "D:\\AntiGravity Project\\Gemini_Bridge_Env\\cache\\xdg"
+      }
+    }
+  }
+}

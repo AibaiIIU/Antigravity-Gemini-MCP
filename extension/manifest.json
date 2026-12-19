@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Gemini Bridge (Read-Only Sync)",
+  "version": "0.1.0",
+  "description": "只读监听 gemini.google.com 对话与思考过程，实时同步至本地 Antigravity Bridge 服务。",
+  "permissions": [
+    "storage",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "https://gemini.google.com/*",
+    "http://127.0.0.1:47831/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://gemini.google.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Gemini Bridge"
+  }
+}
