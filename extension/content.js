@@ -270,6 +270,23 @@
     return false;
   });
 
+  function notifyRefreshBadge() {
+    try {
+      chrome.runtime.sendMessage({ type: 'REFRESH_OUTBOX_BADGE' }, () => {
+        void chrome.runtime.lastError;
+      });
+    } catch {
+      // Ignore extension context invalidation during page reload.
+    }
+  }
+
+  window.addEventListener('focus', notifyRefreshBadge);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      notifyRefreshBadge();
+    }
+  });
+
   // Pre-warm local bridge daemon as soon as gemini.google.com mounts.
   try {
     chrome.runtime.sendMessage({ type: 'ENSURE_DAEMON' }, () => {
@@ -278,6 +295,8 @@
   } catch {
     // Ignore extension context invalidation during page reload.
   }
+
+  notifyRefreshBadge();
 
   // Initial passive read after idle load.
   setTimeout(() => pushSnapshot(false), 1200);

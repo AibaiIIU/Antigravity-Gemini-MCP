@@ -1,12 +1,12 @@
-# 🌉 gemini-bridge (v0.1.0)
+# 🌉 gemini-bridge (v0.2.0)
 
 **[English](README.md) | [简体中文](README_ZH.md)**
 
-A strict **read-only**, **zero-dependency** browser-to-local bridge that syncs `gemini.google.com` conversations and **Thinking Process** in real time to **Google Antigravity** — built with a Chrome/Edge **Manifest V3** extension, a loopback-only **Node.js** daemon, **Edge Native Messaging** auto-start, and a read-only **stdio MCP Server**.
+A strict **read-only on `gemini.google.com`**, **zero-dependency** bidirectional bridge between `gemini.google.com` and **Google Antigravity** — built with a Chrome/Edge **Manifest V3** extension, a loopback-only **Node.js** daemon, **Edge Native Messaging** auto-start, a local **Feedback Outbox** (text + images + files), and a **stdio MCP Server**.
 
 ---
 
-## ✨ Key Features (v0.1.0)
+## ✨ Key Features (v0.2.0)
 
 1. **Strict Read-Only & Account-Safe Compliance**
    - Observes only already-rendered DOM nodes on `gemini.google.com` via `MutationObserver`.
@@ -29,9 +29,11 @@ A strict **read-only**, **zero-dependency** browser-to-local bridge that syncs `
    - All endpoints except `/health` require constant-time `X-Bridge-Token` authentication (`crypto.timingSafeEqual`).
    - Minimal CORS allowlist (`chrome-extension://*` and `https://gemini.google.com`), 4 MB body cap, and LRU caps on sessions/turns.
 
-5. **5 Read-Only MCP Tools with Offline Disk Fallback**
-   - Exposes `gemini_bridge_status`, `list_gemini_sessions`, `get_latest_gemini_response`, `get_gemini_conversation`, and `wait_for_gemini_done` over clean JSON-RPC 2.0 `stdio`.
-   - If the daemon is temporarily offline, `mcp-server.mjs` transparently falls back to read-only local JSON snapshots on disk.
+5. **7 MCP Tools with Local Feedback Outbox & Offline Disk Fallback**
+   - **Read-only sync (`Gemini → Antigravity`)**: `gemini_bridge_status`, `list_gemini_sessions`, `get_latest_gemini_response`, `get_gemini_conversation`, and `wait_for_gemini_done`.
+   - **Safe feedback Outbox (`Antigravity → Gemini`, Option A)**: `push_feedback_for_gemini` and `list_gemini_outbox`. Pushes structured Markdown summaries plus local image/file attachments (with automatic blocking of `.env`, private keys, and credentials) to `data/outbox/`.
+   - Edge extension shows an **unread badge** and popup preview with **Copy Text**, **Copy Image** (PNG clipboard), **Copy File(s)** (`CF_HDROP` Windows clipboard for `Ctrl+V`), and **Reveal in Explorer**.
+   - If the daemon is temporarily offline, `mcp-server.mjs` transparently falls back to local disk storage.
    - Rolling log file at `logs/runtime.log` (`5 MB × 3` backups).
 
 ---
@@ -108,6 +110,8 @@ Merge the `"gemini-bridge"` entry from `mcp_config.json` into your Antigravity g
 | `get_latest_gemini_response` | Read the latest turn (`prompt`, `thinking`, `answer`) from the newest session | *"Read Gemini's latest thinking process and answer, then scaffold the code."* |
 | `get_gemini_conversation` | Retrieve full multi-turn history for a given `sessionId` | *"Load the full conversation for session `<id>`."* |
 | `wait_for_gemini_done` | Poll until `isGenerating` becomes `false` and return the final response | *"Wait for Gemini in the browser to finish generating, then summarize it."* |
+| `push_feedback_for_gemini` | Push Antigravity Markdown feedback + local image/file attachments into the Outbox | *"Send the test summary and generated chart to Gemini's outbox."* |
+| `list_gemini_outbox` | List queued feedback items waiting to be copied/sent to Gemini | *"Show unread items in the Gemini outbox."* |
 
 ---
 

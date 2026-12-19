@@ -19,12 +19,14 @@
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 14px;
-      width: 320px;
+      padding: 12px;
+      width: 360px;
+      max-height: 580px;
+      overflow-y: auto;
       font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
       background: var(--bg);
       color: var(--text);
-      font-size: 13px;
+      font-size: 12.5px;
     }
     h1 {
       margin: 0 0 10px;
@@ -40,6 +42,11 @@
       background: #273042;
       color: #8ab4ff;
     }
+    .badge.unread {
+      background: #1f3d7a;
+      color: #b8d4ff;
+      font-weight: 600;
+    }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -47,11 +54,20 @@
       padding: 10px;
       margin-bottom: 10px;
     }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 8px;
+      font-weight: 600;
+      font-size: 12.5px;
+    }
     label {
       display: block;
       margin-bottom: 4px;
       color: var(--muted);
-      font-size: 12px;
+      font-size: 11.5px;
     }
     input[type="text"], input[type="password"] {
       width: 100%;
@@ -71,18 +87,19 @@
     }
     .btn-row {
       display: flex;
-      gap: 8px;
+      gap: 6px;
       margin-top: 4px;
     }
     button {
       flex: 1;
-      padding: 7px 10px;
+      padding: 6px 8px;
       border-radius: 6px;
       border: 1px solid var(--border);
       background: #2a303c;
       color: var(--text);
       cursor: pointer;
-      font-size: 12px;
+      font-size: 11.5px;
+      white-space: nowrap;
     }
     button.primary {
       background: var(--accent);
@@ -90,22 +107,137 @@
       color: #fff;
       font-weight: 600;
     }
+    button.compact {
+      flex: 0 0 auto;
+      padding: 4px 7px;
+      font-size: 11px;
+    }
+    button.danger {
+      color: #ff9a9a;
+    }
     button:hover { opacity: 0.92; }
     .status {
-      font-size: 12px;
-      line-height: 1.5;
+      font-size: 11.5px;
+      line-height: 1.45;
       color: var(--muted);
       word-break: break-word;
+      white-space: pre-wrap;
     }
     .status.ok { color: var(--ok); }
     .status.err { color: var(--err); }
+    .outbox-empty {
+      color: var(--muted);
+      font-size: 11.5px;
+      line-height: 1.45;
+    }
+    .outbox-item {
+      background: #171a20;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      margin-top: 6px;
+    }
+    .outbox-item.unread {
+      border-color: #3f6ec4;
+    }
+    .outbox-title {
+      font-weight: 600;
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .outbox-meta {
+      font-size: 10.5px;
+      color: var(--muted);
+      font-weight: 400;
+      white-space: nowrap;
+    }
+    .outbox-preview {
+      font-size: 11px;
+      color: #c2cad6;
+      background: #121418;
+      border: 1px solid #262b36;
+      border-radius: 4px;
+      padding: 6px;
+      max-height: 78px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin-bottom: 6px;
+    }
+    .att-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 6px;
+    }
+    .att-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #1d2129;
+      border: 1px solid #2a303d;
+      border-radius: 5px;
+      padding: 5px 6px;
+    }
+    .att-thumb {
+      width: 38px;
+      height: 38px;
+      object-fit: cover;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      background: #111;
+    }
+    .att-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .att-name {
+      font-size: 11px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .att-size {
+      font-size: 10px;
+      color: var(--muted);
+    }
+    .outbox-toast {
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--ok);
+      min-height: 15px;
+    }
+    .outbox-toast.err {
+      color: var(--err);
+    }
   </style>
 </head>
 <body>
   <h1>
     <span>Gemini Bridge</span>
-    <span class="badge">只读同步</span>
+    <span class="badge">v0.2.0 双向回传</span>
   </h1>
+
+  <div class="card">
+    <div class="card-header">
+      <span>Antigravity 成果回传箱（发给 Gemini）</span>
+      <span id="unreadBadge" class="badge">0 未读</span>
+    </div>
+    <div id="outboxList" class="outbox-empty">正在读取回传箱...</div>
+    <div id="outboxToast" class="outbox-toast"></div>
+  </div>
+
+  <div class="card">
+    <button id="syncNowBtn" class="primary" style="width: 100%; margin-bottom: 8px;">
+      立即同步当前对话
+    </button>
+    <div id="statusBox" class="status">正在读取状态...</div>
+  </div>
 
   <div class="card">
     <div class="row" style="margin-bottom: 8px;">
@@ -123,13 +255,6 @@
       <button id="saveBtn">保存配置</button>
       <button id="testBtn">检测本地服务</button>
     </div>
-  </div>
-
-  <div class="card">
-    <button id="syncNowBtn" class="primary" style="width: 100%; margin-bottom: 8px;">
-      立即同步当前对话
-    </button>
-    <div id="statusBox" class="status">正在读取状态...</div>
   </div>
 
   <script src="popup.js"></script>

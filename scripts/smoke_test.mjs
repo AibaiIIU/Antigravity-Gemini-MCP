@@ -176,6 +176,68 @@ async function run() {
     const persistedFile = path.join(TEST_DATA_DIR, 'sessions', 'smoke_session_01.json');
     assert.equal(fs.existsSync(persistedFile), true, 'Session snapshot JSON must persist on disk');
 
+    console.log('[3.5/5] Verifying Outbox API, sensitive file guard, and attachment stream...');
+    const sampleAttPath = path.join(TEST_DATA_DIR, 'result_note.txt');
+    fs.writeFileSync(sampleAttPath, 'smoke-attachment-content', 'utf8');
+    const fakeEnvPath = path.join(TEST_DATA_DIR, '.env');
+    fs.writeFileSync(fakeEnvPath, 'SECRET=should_never_be_exposed', 'utf8');
+
+    const blockedRes = await fetch(`http://127.0.0.1:${TEST_PORT}/api/outbox`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Bridge-Token': TEST_TOKEN
+      },
+      body: JSON.stringify({
+        title: 'Sensitive test',
+        markdown: 'Must reject .env',
+        attachments: [fakeEnvPath]
+      })
+    });
+    assert.equal(blockedRes.status, 400, '.env attachment must be blocked with 400');
+
+    const outboxCreateRes = await fetch(`http://127.0.0.1:${TEST_PORT}/api/outbox`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Bridge-Token': TEST_TOKEN
+      },
+      body: JSON.stringify({
+        title: '冒烟回传测试',
+        markdown: '已完成改动并附带测试结果文件。',
+        sessionId: 'smoke_session_01',
+        attachments: [sampleAttPath]
+      })
+    });
+    assert.equal(outboxCreateRes.status, 200, 'POST /api/outbox must return 200');
+    const outboxCreated = await outboxCreateRes.json();
+    assert.equal(outboxCreated.ok, true);
+    assert.equal(outboxCreated.unreadCount, 1);
+    assert.equal(outboxCreated.item.attachments.length, 1);
+
+    const attId = outboxCreated.item.attachments[0].id;
+    const attRes = await fetch(
+      `http://127.0.0.1:${TEST_PORT}/api/outbox/${encodeURIComponent(outboxCreated.item.id)}/attachment/${encodeURIComponent(attId)}`,
+      { headers: { 'X-Bridge-Token': TEST_TOKEN } }
+    );
+    assert.equal(attRes.status, 200, 'Attachment stream must return 200');
+    assert.equal(await attRes.text(), 'smoke-attachment-content');
+
+    const markReadRes = await fetch(
+      `http://127.0.0.1:${TEST_PORT}/api/outbox/${encodeURIComponent(outboxCreated.item.id)}/read`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Bridge-Token': TEST_TOKEN
+        },
+        body: JSON.stringify({ read: true })
+      }
+    );
+    assert.equal(markReadRes.status, 200);
+    const markReadJson = await markReadRes.json();
+    assert.equal(markReadJson.unreadCount, 0);
+
     console.log('[4/5] Testing mcp-server JSON-RPC stdio tools...');
     mcpClient = createMcpClient(testEnv);
 
@@ -195,6 +257,8 @@ async function run() {
     assert.equal(toolNames.includes('get_latest_gemini_response'), true);
     assert.equal(toolNames.includes('get_gemini_conversation'), true);
     assert.equal(toolNames.includes('wait_for_gemini_done'), true);
+    assert.equal(toolNames.includes('push_feedback_for_gemini'), true);
+    assert.equal(toolNames.includes('list_gemini_outbox'), true);
 
     const statusCall = await mcpClient.sendRequest(3, 'tools/call', {
       name: 'gemini_bridge_status',
@@ -220,6 +284,27 @@ async function run() {
     assert.equal(latestJson.ok, true);
     assert.equal(latestJson.latestTurn.thinking, samplePayload.turns[0].thinking);
     assert.equal(latestJson.latestTurn.answer, samplePayload.turns[0].answer);
+
+    const pushCall = await mcpClient.sendRequest(6, 'tools/call', {
+      name: 'push_feedback_for_gemini',
+      arguments: {
+        title: 'MCP 回传验证',
+        markdown: 'Antigravity 通过 MCP 推送的回传正文。',
+        attachments: [sampleAttPath]
+      }
+    });
+    const pushJson = JSON.parse(pushCall.result.content[0].text);
+    assert.equal(pushJson.ok, true);
+    assert.equal(pushJson.unreadCount, 1);
+
+    const outboxListCall = await mcpClient.sendRequest(7, 'tools/call', {
+      name: 'list_gemini_outbox',
+      arguments: { unreadOnly: true }
+    });
+    const outboxListJson = JSON.parse(outboxListCall.result.content[0].text);
+    assert.equal(outboxListJson.ok, true);
+    assert.equal(outboxListJson.items.length, 1);
+    assert.equal(outboxListJson.items[0].title, 'MCP 回传验证');
 
     console.log('[5/5] Verifying runtime log and workspace cleanliness...');
     const logPath = path.join(PROJECT_ROOT, 'logs', 'runtime.log');

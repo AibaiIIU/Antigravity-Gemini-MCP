@@ -2,6 +2,7 @@ import http from 'node:http';
 import readline from 'node:readline';
 import { loadConfig } from './config.mjs';
 import { createLogger } from './logger.mjs';
+import { OutboxStore, readOutboxFromDisk } from './outbox.mjs';
 import { readSessionsFromDisk } from './store.mjs';
 
 const config = loadConfig();
@@ -12,15 +13,22 @@ function sendRpc(obj) {
   process.stdout.write(JSON.stringify(obj) + '\n');
 }
 
-function httpGetJson(urlPath, timeoutMs = 2000) {
+function httpRequestJson(method, urlPath, bodyObj = undefined, timeoutMs = 2500) {
   return new Promise((resolve) => {
     const headers = config.token ? { 'X-Bridge-Token': config.token } : {};
+    let bodyStr = '';
+    if (bodyObj !== undefined) {
+      bodyStr = JSON.stringify(bodyObj);
+      headers['Content-Type'] = 'application/json';
+      headers['Content-Length'] = Buffer.byteLength(bodyStr);
+    }
+
     const req = http.request(
       {
         hostname: config.host,
         port: config.port,
         path: urlPath,
-        method: 'GET',
+        method,
         headers,
         timeout: timeoutMs
       },
@@ -45,8 +53,15 @@ function httpGetJson(urlPath, timeoutMs = 2000) {
       req.destroy();
       resolve({ reachable: false, error: 'timeout' });
     });
+    if (bodyStr) {
+      req.write(bodyStr);
+    }
     req.end();
   });
+}
+
+function httpGetJson(urlPath, timeoutMs = 2000) {
+  return httpRequestJson('GET', urlPath, undefined, timeoutMs);
 }
 
 function summarizeDiskSessions() {
@@ -130,6 +145,77 @@ async function fetchSession(sessionId) {
   return { ok: true, source: 'disk-fallback', session: found };
 }
 
+async function pushOutboxFeedback(args) {
+  const payload = {
+    title: String(args.title || '').trim(),
+    markdown: String(args.markdown || ''),
+    sessionId: args.sessionId ? String(args.sessionId).trim() : undefined,
+    attachments: Array.isArray(args.attachments) ? args.attachments : undefined
+  };
+
+  const res = await httpRequestJson('POST', '/api/outbox', payload, 3500);
+  if (res.reachable) {
+    if (res.statusCode === 200 && res.data?.ok) {
+      return {
+        ok: true,
+        source: 'daemon',
+        item: res.data.item,
+        unreadCount: res.data.unreadCount
+      };
+    }
+    if (res.statusCode === 401) {
+      return { ok: false, error: 'Daemon rejected X-Bridge-Token (check .env)' };
+    }
+    return {
+      ok: false,
+      source: 'daemon',
+      statusCode: res.statusCode,
+      error: res.data?.error || `HTTP ${res.statusCode}`
+    };
+  }
+
+  // Offline fallback: write directly to local disk outbox directory.
+  try {
+    const fallbackStore = new OutboxStore({ dataDir: config.dataDir, maxItems: 20, logger });
+    const item = fallbackStore.createItem(payload);
+    return {
+      ok: true,
+      source: 'disk-fallback',
+      item,
+      unreadCount: fallbackStore.getUnreadCount()
+    };
+  } catch (err) {
+    return { ok: false, source: 'disk-fallback', error: err.message || String(err) };
+  }
+}
+
+async function fetchOutboxList(unreadOnly = false) {
+  const query = unreadOnly ? '?unreadOnly=true' : '';
+  const res = await httpGetJson(`/api/outbox${query}`);
+  if (res.reachable) {
+    if (res.statusCode === 200 && res.data?.ok) {
+      return {
+        ok: true,
+        source: 'daemon',
+        unreadCount: res.data.unreadCount ?? 0,
+        items: res.data.items || []
+      };
+    }
+    if (res.statusCode === 401) {
+      return { ok: false, error: 'Daemon rejected X-Bridge-Token (check .env)' };
+    }
+  }
+
+  const all = readOutboxFromDisk(config.dataDir);
+  const unreadCount = all.filter((x) => !x.read).length;
+  return {
+    ok: true,
+    source: 'disk-fallback',
+    unreadCount,
+    items: unreadOnly ? all.filter((x) => !x.read) : all
+  };
+}
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -196,6 +282,48 @@ const TOOLS = [
         pollIntervalMs: {
           type: 'number',
           description: '轮询间隔毫秒数（默认 800，范围 300~5000）'
+        }
+      }
+    }
+  },
+  {
+    name: 'push_feedback_for_gemini',
+    description:
+      '将 Antigravity 的最新成果（改动摘要、关键代码/测试结果、待评审问题）以及本地新建的文件/图片附件路径推送到本地回传箱（Outbox），供 Edge 扩展弹窗角标提醒并一键复制回传给网页版 Gemini（严格不自动操作网页）。',
+    inputSchema: {
+      type: 'object',
+      required: ['title', 'markdown'],
+      properties: {
+        title: {
+          type: 'string',
+          description: '回传条目简短标题，例如「v0.2.0 双向回传箱已完成」'
+        },
+        markdown: {
+          type: 'string',
+          description: '结构化 Markdown 正文，供用户一键复制粘贴给 Gemini'
+        },
+        sessionId: {
+          type: 'string',
+          description: '可选，关联的 Gemini 会话 ID'
+        },
+        attachments: {
+          type: 'array',
+          description: '可选，附加的本地文件或图片绝对路径列表（最多 12 个，自动拦截 .env/私钥等敏感文件）',
+          items: { type: 'string' }
+        }
+      }
+    }
+  },
+  {
+    name: 'list_gemini_outbox',
+    description:
+      '列出本地回传箱（Outbox）中等待发给 Gemini 的 Antigravity 成果条目及附件信息。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        unreadOnly: {
+          type: 'boolean',
+          description: '可选，设为 true 时仅返回未读条目'
         }
       }
     }
@@ -281,6 +409,14 @@ async function handleToolCall(name, args) {
     };
   }
 
+  if (name === 'push_feedback_for_gemini') {
+    return await pushOutboxFeedback(args);
+  }
+
+  if (name === 'list_gemini_outbox') {
+    return await fetchOutboxList(Boolean(args.unreadOnly));
+  }
+
   return { ok: false, error: `Unknown tool: ${name}` };
 }
 
@@ -306,7 +442,7 @@ rl.on('line', async (line) => {
       result: {
         protocolVersion: '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'gemini-bridge', version: '0.1.0' }
+        serverInfo: { name: 'gemini-bridge', version: '0.2.0' }
       }
     });
     return;

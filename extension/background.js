@@ -162,21 +162,76 @@ async function syncSnapshotToDaemon(payload, force = false) {
   }
 }
 
+async function setBadgeCount(count) {
+  try {
+    const safeCount = Number.isFinite(Number(count)) ? Math.max(0, Number(count)) : 0;
+    const text = safeCount > 0 ? (safeCount > 99 ? '99+' : String(safeCount)) : '';
+    await chrome.action.setBadgeBackgroundColor({ color: '#4c8dff' });
+    await chrome.action.setBadgeText({ text });
+  } catch {
+    // Ignore badge API errors when action context is unavailable.
+  }
+}
+
+async function refreshOutboxBadge() {
+  const health = await checkDaemonHealth();
+  if (health.ok && health.outboxUnreadCount !== undefined) {
+    await setBadgeCount(health.outboxUnreadCount);
+    return { ok: true, unreadCount: health.outboxUnreadCount };
+  }
+  return { ok: false, error: health.error || 'daemon offline' };
+}
+
+async function authedDaemonRequest(method, urlPath, bodyObj = undefined) {
+  const cfg = await getConfig();
+  if (!cfg.token) {
+    return { ok: false, error: '未配置 X-Bridge-Token，请在扩展弹窗中填入 .env 的 Token' };
+  }
+  const headers = { 'X-Bridge-Token': cfg.token };
+  const init = { method, headers };
+  if (bodyObj !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(bodyObj);
+  }
+  try {
+    const res = await fetch(`${cfg.endpoint}${urlPath}`, init);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      return { ok: false, statusCode: res.status, error: data.error || `HTTP ${res.status}` };
+    }
+    return { ok: true, ...data };
+  } catch (err) {
+    return { ok: false, error: `无法连接本地服务 (${cfg.endpoint}): ${err.message}` };
+  }
+}
+
 async function testConnectionWithAutoStart() {
   const first = await checkDaemonHealth();
   if (first.ok) {
+    if (first.outboxUnreadCount !== undefined) {
+      await setBadgeCount(first.outboxUnreadCount);
+    }
     return first;
   }
   const ensured = await ensureDaemonRunning();
   if (!ensured.ok) {
     return { ok: false, error: ensured.error || first.error };
   }
-  return checkDaemonHealth();
+  const second = await checkDaemonHealth();
+  if (second.ok && second.outboxUnreadCount !== undefined) {
+    await setBadgeCount(second.outboxUnreadCount);
+  }
+  return second;
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === 'GEMINI_SYNC_SNAPSHOT') {
-    syncSnapshotToDaemon(message.payload, Boolean(message.force)).then(sendResponse);
+    syncSnapshotToDaemon(message.payload, Boolean(message.force))
+      .then(async (res) => {
+        if (res?.ok) refreshOutboxBadge();
+        return res;
+      })
+      .then(sendResponse);
     return true;
   }
   if (message?.type === 'TEST_CONNECTION') {
@@ -185,13 +240,69 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
   if (message?.type === 'ENSURE_DAEMON') {
     getConfig()
-      .then((cfg) => {
+      .then(async (cfg) => {
         if (!cfg.enabled) {
           return { ok: true, skipped: true, reason: 'auto-sync disabled' };
         }
-        return ensureDaemonRunning();
+        const ensured = await ensureDaemonRunning();
+        if (ensured.ok) {
+          refreshOutboxBadge();
+        }
+        return ensured;
       })
       .then(sendResponse);
+    return true;
+  }
+  if (message?.type === 'REFRESH_OUTBOX_BADGE') {
+    refreshOutboxBadge().then(sendResponse);
+    return true;
+  }
+  if (message?.type === 'GET_OUTBOX') {
+    const query = message.unreadOnly ? '?unreadOnly=true' : '';
+    authedDaemonRequest('GET', `/api/outbox${query}`)
+      .then(async (res) => {
+        if (res.ok && res.unreadCount !== undefined) {
+          await setBadgeCount(res.unreadCount);
+        }
+        return res;
+      })
+      .then(sendResponse);
+    return true;
+  }
+  if (message?.type === 'MARK_OUTBOX_READ') {
+    const itemId = encodeURIComponent(String(message.itemId || ''));
+    authedDaemonRequest('POST', `/api/outbox/${itemId}/read`, { read: message.read !== false })
+      .then(async (res) => {
+        if (res.ok && res.unreadCount !== undefined) {
+          await setBadgeCount(res.unreadCount);
+        }
+        return res;
+      })
+      .then(sendResponse);
+    return true;
+  }
+  if (message?.type === 'DELETE_OUTBOX_ITEM') {
+    const itemId = encodeURIComponent(String(message.itemId || ''));
+    authedDaemonRequest('DELETE', `/api/outbox/${itemId}`)
+      .then(async (res) => {
+        if (res.ok && res.unreadCount !== undefined) {
+          await setBadgeCount(res.unreadCount);
+        }
+        return res;
+      })
+      .then(sendResponse);
+    return true;
+  }
+  if (message?.type === 'COPY_OUTBOX_FILES') {
+    const itemId = encodeURIComponent(String(message.itemId || ''));
+    const body = message.attId ? { attId: String(message.attId) } : {};
+    authedDaemonRequest('POST', `/api/outbox/${itemId}/copy-files`, body).then(sendResponse);
+    return true;
+  }
+  if (message?.type === 'REVEAL_OUTBOX_FILE') {
+    const itemId = encodeURIComponent(String(message.itemId || ''));
+    const body = message.attId ? { attId: String(message.attId) } : {};
+    authedDaemonRequest('POST', `/api/outbox/${itemId}/reveal`, body).then(sendResponse);
     return true;
   }
   return false;

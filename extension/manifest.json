@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Gemini Bridge (Read-Only Sync)",
-  "version": "0.1.0",
-  "description": "只读监听 gemini.google.com 对话与思考过程，实时同步至本地 Antigravity Bridge 服务。",
+  "version": "0.2.0",
+  "description": "严格只读监听 gemini.google.com 对话与思考过程，并接收 Antigravity 本地回传箱（Outbox）成果与附件（一键复制回传）。",
   "permissions": [
     "storage",
     "nativeMessaging"

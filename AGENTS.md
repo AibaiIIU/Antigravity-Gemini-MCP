@@ -27,9 +27,9 @@
 - **扩展最小权限原则**：`extension/manifest.json` 仅允许申请 `storage`、`nativeMessaging`（仅用于向本地注册的 `com.antigravity.gemini_bridge` 发送 `ensure_daemon` 指令以按需拉起回环守护服务）权限及 `https://gemini.google.com/*`、`http://127.0.0.1:47831/*`（或配置的本地回环端口）站点权限，严禁使用 `<all_urls>`、`tabs`（除非明确有刚需且经用户确认）、`cookies`、`webRequestBlocking` 等高危权限。
 - **纯本地数据流**：所有对话内容仅在「Chrome 扩展 ↔ `127.0.0.1` 本地服务 ↔ `Gemini_Bridge_Env\data\` ↔ Antigravity MCP」之间流转，严禁向任何第三方服务器发送任何数据或遥测信息。
 
-## 4. 低内存占用与输入只读保护
+## 4. 低内存占用、只读快照与双向回传箱（Outbox）安全边界
 - **会话与轮数硬上限**：内存缓存与磁盘持久化必须受 `GEMINI_BRIDGE_MAX_SESSIONS`（默认 `20`）和 `GEMINI_BRIDGE_MAX_TURNS_PER_SESSION`（默认 `50`）约束，超出上限自动按 LRU 淘汰最旧记录；单个请求体大小受限（默认 `4MB`），防止超长对话或异常载荷撑爆内存。
-- **MCP 查询只读保护**：`server/mcp-server.mjs` 暴露给 Antigravity 的所有工具必须为只读查询，不得修改或破坏扩展同步来的原始快照内容。
+- **MCP 查询与回传边界**：`server/mcp-server.mjs` 读取类工具必须为严格只读，不得修改或破坏扩展同步来的原始快照内容；新增回传类工具（`push_feedback_for_gemini` / `list_gemini_outbox`）仅允许写入本地 `data/outbox/` 目录（上限 `20` 条，每条最多 `12` 个附件、单文件 `20MB`），强制拦截 `.env`、私钥与凭证文件，且绝不自动写入或提交 `gemini.google.com` 网页。
 
 ## 5. 精简终端输出、MCP stdio 纯净与滚动日志
 - **MCP stdio 通道纯净铁律**：`server/mcp-server.mjs` 通过标准输入输出（`stdin`/`stdout`）与 Antigravity 通信，**严禁**向 `stdout` 打印任何非 JSON-RPC 2.0 报文（包括 `console.log`、启动 banner、调试信息）；异常与诊断一律写入日志文件（必要时仅写最小化错误到 `stderr`）。

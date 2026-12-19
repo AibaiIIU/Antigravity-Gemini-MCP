@@ -1,12 +1,12 @@
-# 🌉 gemini-bridge (v0.1.0)
+# 🌉 gemini-bridge (v0.2.0)
 
 **[English](README.md) | [简体中文](README_ZH.md)**
 
-将浏览器端 `gemini.google.com` 的对话与深度思考过程（Thinking Process）**安全、只读、实时**同步给本地 **Google Antigravity** 的零依赖桥接工具。由 Chrome/Edge **Manifest V3** 扩展、仅监听回环地址的纯 **Node.js** 守护服务、**Edge Native Messaging** 进网页自启动宿主与只读 **stdio MCP Server** 组成。
+在严格保持对 `gemini.google.com` **只读零风控**前提下，打通 **网页版 Gemini ↔ 本地 Google Antigravity 双向协同**的零依赖桥接工具。由 Chrome/Edge **Manifest V3** 扩展、仅监听回环地址的纯 **Node.js** 守护服务、**Edge Native Messaging** 进网页自启动宿主、本地成果回传箱（Outbox）与 **stdio MCP Server** 组成。
 
 ---
 
-## ✨ 核心特性 (v0.1.0)
+## ✨ 核心特性 (v0.2.0)
 
 1. **严格只读 & 零风险合规**
    - 扩展仅通过 `MutationObserver` 只读监听 `gemini.google.com` 已经渲染出的对话 DOM。
@@ -29,9 +29,11 @@
    - 除 `/health` 健康检查外，所有接口强制通过 `crypto.timingSafeEqual` 校验 `X-Bridge-Token` 请求头。
    - 最小化 CORS 白名单（仅允许 `chrome-extension://*` 与 `https://gemini.google.com`），限制单请求体 `4 MB`，按 LRU 管理会话与轮数上限。
 
-5. **5 个只读 MCP 工具 & 离线磁盘快照回退**
-   - 通过纯净 JSON-RPC 2.0 `stdio` 暴露 `gemini_bridge_status`、`list_gemini_sessions`、`get_latest_gemini_response`、`get_gemini_conversation`、`wait_for_gemini_done`。
-   - 即使守护进程临时离线，`mcp-server.mjs` 也会自动回退读取本地落盘的只读 JSON 快照。
+5. **7 个 MCP 工具、本地成果回传箱（Outbox）与离线回退**
+   - **只读读取（`Gemini → Antigravity`）**：`gemini_bridge_status`、`list_gemini_sessions`、`get_latest_gemini_response`、`get_gemini_conversation`、`wait_for_gemini_done`。
+   - **安全成果回传（`Antigravity → Gemini`，方案 A）**：`push_feedback_for_gemini`、`list_gemini_outbox`。支持将结构化 Markdown 正文及本地新建的图片/文件附件推送至 `data/outbox/`（强制拦截 `.env`、私钥与凭证文件）。
+   - Edge 扩展图标显示**未读数字角标**，弹窗支持缩略图预览、**一键复制正文**、**复制图片（PNG 剪贴板）**、**复制文件/批量复制附件（Windows `CF_HDROP`，回 Gemini 按 `Ctrl+V` 直接粘贴）**与**资源管理器定位**。
+   - 即使守护进程临时离线，`mcp-server.mjs` 也会自动回退读写本地 D 盘快照。
    - 运行日志统一滚动写入 `logs/runtime.log`（`5 MB × 3` 份备份）。
 
 ---
@@ -108,6 +110,8 @@ GEMINI_BRIDGE_TOKEN=<你的随机32位Token>
 | `get_latest_gemini_response` | 读取最新会话最后一轮的 `prompt`、`thinking` 与 `answer` | 「读取 Gemini 最新的思考过程和回答，按方案帮我搭代码」 |
 | `get_gemini_conversation` | 按 `sessionId` 读取指定会话的完整多轮对话 | 「读取指定会话 `<id>` 的完整内容」 |
 | `wait_for_gemini_done` | 轮询等待 `isGenerating` 变为 `false` 后返回最终结果 | 「网页里的 Gemini 还在生成，等它写完后总结给我」 |
+| `push_feedback_for_gemini` | 将 Antigravity 成果摘要与新建图片/文件附件推送至本地回传箱 | 「把测试结果和生成的图表推送到 Gemini 回传箱」 |
+| `list_gemini_outbox` | 列出本地回传箱中待发给 Gemini 的成果条目 | 「看看 Gemini 回传箱里有哪些未读条目」 |
 
 ---
 
