@@ -270,6 +270,12 @@
     return false;
   });
 
+  window.addEventListener('gemini-bridge-force-sync', () => {
+    pushSnapshot(true).then((res) => {
+      window.dispatchEvent(new CustomEvent('gemini-bridge-sync-result', { detail: res }));
+    });
+  });
+
   function notifyRefreshBadge() {
     try {
       chrome.runtime.sendMessage({ type: 'REFRESH_OUTBOX_BADGE' }, () => {

@@ -1,4 +1,4 @@
-# 🌉 gemini-bridge (v0.2.0)
+# 🌉 gemini-bridge (v0.2.1)
 
 **[English](README.md) | [简体中文](README_ZH.md)**
 
@@ -6,7 +6,7 @@ A strict **read-only on `gemini.google.com`**, **zero-dependency** bidirectional
 
 ---
 
-## ✨ Key Features (v0.2.0)
+## ✨ Key Features (v0.2.1)
 
 1. **Strict Read-Only & Account-Safe Compliance**
    - Observes only already-rendered DOM nodes on `gemini.google.com` via `MutationObserver`.
@@ -32,7 +32,7 @@ A strict **read-only on `gemini.google.com`**, **zero-dependency** bidirectional
 5. **7 MCP Tools with Local Feedback Outbox & Offline Disk Fallback**
    - **Read-only sync (`Gemini → Antigravity`)**: `gemini_bridge_status`, `list_gemini_sessions`, `get_latest_gemini_response`, `get_gemini_conversation`, and `wait_for_gemini_done`.
    - **Safe feedback Outbox (`Antigravity → Gemini`, Option A)**: `push_feedback_for_gemini` and `list_gemini_outbox`. Pushes structured Markdown summaries plus local image/file attachments (with automatic blocking of `.env`, private keys, and credentials) to `data/outbox/`.
-   - Edge extension shows an **unread badge** and popup preview with **Copy Text**, **Copy Image** (PNG clipboard), **Copy File(s)** (`CF_HDROP` Windows clipboard for `Ctrl+V`), and **Reveal in Explorer**.
+   - Edge extension provides both a **toolbar popup** and an **in-page Shadow DOM floating capsule (`extension/overlay.js`)** mounted on `document.documentElement` (zero interference with Gemini's DOM), featuring live unread toast notifications, Markdown preview, **Copy Text**, **Copy Image** (PNG clipboard), **Copy File(s)** (`CF_HDROP` Windows clipboard for `Ctrl+V`), **Reveal in Explorer**, and a popup toggle.
    - If the daemon is temporarily offline, `mcp-server.mjs` transparently falls back to local disk storage.
    - Rolling log file at `logs/runtime.log` (`5 MB × 3` backups).
 
@@ -55,6 +55,7 @@ gemini-bridge/
 │   ├── manifest.json
 │   ├── background.js
 │   ├── content.js
+│   ├── overlay.js
 │   ├── popup.html
 │   └── popup.js
 ├── server/                         # Pure Node.js loopback daemon, Native Host & MCP Server

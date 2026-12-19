@@ -1,4 +1,4 @@
-# 🌉 gemini-bridge (v0.2.0)
+# 🌉 gemini-bridge (v0.2.1)
 
 **[English](README.md) | [简体中文](README_ZH.md)**
 
@@ -6,7 +6,7 @@
 
 ---
 
-## ✨ 核心特性 (v0.2.0)
+## ✨ 核心特性 (v0.2.1)
 
 1. **严格只读 & 零风险合规**
    - 扩展仅通过 `MutationObserver` 只读监听 `gemini.google.com` 已经渲染出的对话 DOM。
@@ -32,7 +32,7 @@
 5. **7 个 MCP 工具、本地成果回传箱（Outbox）与离线回退**
    - **只读读取（`Gemini → Antigravity`）**：`gemini_bridge_status`、`list_gemini_sessions`、`get_latest_gemini_response`、`get_gemini_conversation`、`wait_for_gemini_done`。
    - **安全成果回传（`Antigravity → Gemini`，方案 A）**：`push_feedback_for_gemini`、`list_gemini_outbox`。支持将结构化 Markdown 正文及本地新建的图片/文件附件推送至 `data/outbox/`（强制拦截 `.env`、私钥与凭证文件）。
-   - Edge 扩展图标显示**未读数字角标**，弹窗支持缩略图预览、**一键复制正文**、**复制图片（PNG 剪贴板）**、**复制文件/批量复制附件（Windows `CF_HDROP`，回 Gemini 按 `Ctrl+V` 直接粘贴）**与**资源管理器定位**。
+   - Edge 扩展同时提供**工具栏弹窗**与**页面内 Shadow DOM 悬浮胶囊与实时通知抽屉（`extension/overlay.js`）**，隔离挂载于 `document.documentElement`（零干扰 Gemini 页面 DOM），支持未读数字角标、新成果自动浮出提示条、缩略图预览、**一键复制正文**、**复制图片（PNG 剪贴板）**、**复制文件/批量复制附件（Windows `CF_HDROP`，回 Gemini 按 `Ctrl+V` 直接粘贴）**、**资源管理器定位**及弹窗显隐开关。
    - 即使守护进程临时离线，`mcp-server.mjs` 也会自动回退读写本地 D 盘快照。
    - 运行日志统一滚动写入 `logs/runtime.log`（`5 MB × 3` 份备份）。
 
@@ -55,6 +55,7 @@ gemini-bridge/
 │   ├── manifest.json
 │   ├── background.js
 │   ├── content.js
+│   ├── overlay.js
 │   ├── popup.html
 │   └── popup.js
 ├── server/                         # 纯 Node.js 回环守护服务、Native Host 与 MCP Server

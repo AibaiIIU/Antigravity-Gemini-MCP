@@ -1,6 +1,7 @@
 'use strict';
 
 const enabledEl = document.getElementById('enabled');
+const showOverlayEl = document.getElementById('showOverlay');
 const endpointEl = document.getElementById('endpoint');
 const tokenEl = document.getElementById('token');
 const saveBtn = document.getElementById('saveBtn');
@@ -293,8 +294,9 @@ async function renderOutbox() {
 }
 
 async function init() {
-  const data = await chrome.storage.local.get(['enabled', 'endpoint', 'token', 'lastSync']);
+  const data = await chrome.storage.local.get(['enabled', 'showOverlay', 'endpoint', 'token', 'lastSync']);
   enabledEl.checked = data.enabled !== undefined ? Boolean(data.enabled) : true;
+  showOverlayEl.checked = data.showOverlay !== undefined ? Boolean(data.showOverlay) : true;
   currentEndpoint = (data.endpoint || 'http://127.0.0.1:47831').replace(/\/+$/, '');
   currentToken = String(data.token || '').trim();
   endpointEl.value = currentEndpoint;
@@ -307,13 +309,18 @@ saveBtn.addEventListener('click', async () => {
   currentEndpoint = endpointEl.value.trim().replace(/\/+$/, '') || 'http://127.0.0.1:47831';
   currentToken = tokenEl.value.trim();
   const enabled = enabledEl.checked;
-  await chrome.storage.local.set({ enabled, endpoint: currentEndpoint, token: currentToken });
+  const showOverlay = showOverlayEl.checked;
+  await chrome.storage.local.set({ enabled, showOverlay, endpoint: currentEndpoint, token: currentToken });
   setStatus('配置已保存到本地浏览器存储。', 'ok');
   await renderOutbox();
 });
 
 enabledEl.addEventListener('change', async () => {
   await chrome.storage.local.set({ enabled: enabledEl.checked });
+});
+
+showOverlayEl.addEventListener('change', async () => {
+  await chrome.storage.local.set({ showOverlay: showOverlayEl.checked });
 });
 
 testBtn.addEventListener('click', async () => {

@@ -3,8 +3,11 @@
 const NATIVE_HOST_NAME = 'com.antigravity.gemini_bridge';
 const ENSURE_COOLDOWN_MS = 5000;
 
+const MAX_ATTACHMENT_PROXY_BYTES = 10 * 1024 * 1024;
+
 const DEFAULT_CONFIG = {
   enabled: true,
+  showOverlay: true,
   endpoint: 'http://127.0.0.1:47831',
   token: ''
 };
@@ -13,9 +16,11 @@ let ensurePromise = null;
 let lastEnsureFailedAt = 0;
 
 async function getConfig() {
-  const stored = await chrome.storage.local.get(['enabled', 'endpoint', 'token']);
+  const stored = await chrome.storage.local.get(['enabled', 'showOverlay', 'endpoint', 'token']);
   return {
     enabled: stored.enabled !== undefined ? Boolean(stored.enabled) : DEFAULT_CONFIG.enabled,
+    showOverlay:
+      stored.showOverlay !== undefined ? Boolean(stored.showOverlay) : DEFAULT_CONFIG.showOverlay,
     endpoint: String(stored.endpoint || DEFAULT_CONFIG.endpoint).replace(/\/+$/, ''),
     token: String(stored.token || '').trim()
   };
@@ -224,6 +229,50 @@ async function testConnectionWithAutoStart() {
   return second;
 }
 
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function fetchAttachmentAsDataUrl(itemId, attId) {
+  const cfg = await getConfig();
+  if (!cfg.token) {
+    return { ok: false, error: '未配置 X-Bridge-Token' };
+  }
+  const url = `${cfg.endpoint}/api/outbox/${encodeURIComponent(String(itemId || ''))}/attachment/${encodeURIComponent(String(attId || ''))}`;
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: { 'X-Bridge-Token': cfg.token }
+    });
+    if (!res.ok) {
+      return { ok: false, statusCode: res.status, error: `HTTP ${res.status}` };
+    }
+    const contentLen = Number(res.headers.get('content-length') || 0);
+    if (contentLen > MAX_ATTACHMENT_PROXY_BYTES) {
+      return { ok: false, error: '附件超过 10MB 预览上限，请点击「复制文件」或「定位」' };
+    }
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength > MAX_ATTACHMENT_PROXY_BYTES) {
+      return { ok: false, error: '附件超过 10MB 预览上限，请点击「复制文件」或「定位」' };
+    }
+    const mimeType = (res.headers.get('content-type') || 'application/octet-stream').split(';')[0].trim();
+    const base64 = arrayBufferToBase64(buf);
+    return {
+      ok: true,
+      mimeType,
+      dataUrl: `data:${mimeType};base64,${base64}`
+    };
+  } catch (err) {
+    return { ok: false, error: `读取附件失败: ${err.message}` };
+  }
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === 'GEMINI_SYNC_SNAPSHOT') {
     syncSnapshotToDaemon(message.payload, Boolean(message.force))
@@ -303,6 +352,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     const itemId = encodeURIComponent(String(message.itemId || ''));
     const body = message.attId ? { attId: String(message.attId) } : {};
     authedDaemonRequest('POST', `/api/outbox/${itemId}/reveal`, body).then(sendResponse);
+    return true;
+  }
+  if (message?.type === 'GET_OUTBOX_ATTACHMENT_DATA') {
+    fetchAttachmentAsDataUrl(message.itemId, message.attId).then(sendResponse);
+    return true;
+  }
+  if (message?.type === 'GET_OVERLAY_PREF') {
+    getConfig()
+      .then((cfg) => ({ ok: true, showOverlay: cfg.showOverlay, hasToken: Boolean(cfg.token) }))
+      .then(sendResponse);
     return true;
   }
   return false;
