@@ -1,4 +1,4 @@
-# 🌉 gemini-bridge (v0.2.1)
+# 🌉 Antigravity-Gemini-MCP (v0.2.1)
 
 **[English](README.md) | [简体中文](README_ZH.md)**
 
